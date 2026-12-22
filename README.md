@@ -1,4 +1,4 @@
-<p align="center"><img src="branding/hotline-logo.png" width="160" alt="Hotline logo: a phone receiver on fire"></p>
+<p align="center"><img src="branding/hotline-logo.png" width="560" alt="HOTLINE — red telephone and flame logo"></p>
 
 <h1 align="center">Hotline</h1>
 <p align="center"><i>Crime doesn't pay.</i></p>
@@ -19,7 +19,7 @@ The game is a Unity (Mono) game, so mods are [BepInEx 5](https://github.com/BepI
 | `Directory.Build.props` / `.targets` | Shared build setup: finds the game, references its DLLs, deploys the built mod into `BepInEx/plugins` |
 | `tools/decompile.ps1`, `tools/decompile.sh` | Decompiles the game's code into `decompiled/` (gitignored) so you can find things to hook |
 | `tools/package-release.ps1`, `tools/package-release.sh` | Builds the release installer and manual-install zip into `dist/` |
-| `branding/` | Logo (SVG source, PNG, and the installer's `.ico`) |
+| `branding/` | Primary logo PNG, app emblem, and installer `.ico` (legacy SVG retained) |
 
 ## Installing (players)
 
