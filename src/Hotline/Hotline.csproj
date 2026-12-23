@@ -2,7 +2,7 @@
   <PropertyGroup>
     <AssemblyName>Hotline</AssemblyName>
     <RootNamespace>Hotline</RootNamespace>
-    <Version>0.5.0</Version>
+    <Version>0.8.4</Version>
   </PropertyGroup>
 
   <ItemGroup>
@@ -10,10 +10,14 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Reference Include="UnityEngine.ImageConversionModule" HintPath="$(GameManagedDir)UnityEngine.ImageConversionModule.dll" Private="false" />
     <Reference Include="Newtonsoft.Json" HintPath="$(GameManagedDir)Newtonsoft.Json.dll" Private="false" />
+    <Reference Include="Mirror" HintPath="$(GameManagedDir)Mirror.dll" Private="false" />
+    <Reference Include="netstandard" HintPath="$(GameManagedDir)netstandard.dll" Private="false" />
   </ItemGroup>
 
   <ItemGroup>
     <None Include="ScamPacks\*.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Assets\*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -47,6 +47,13 @@ namespace Hotline.Cheats
         /// <summary>Called a few times a second from the plugin's Update.</summary>
         public static void Tick()
         {
+            if (GameControls.Available)
+            {
+                var balance = GameControls.PersonalMoney;
+                if (InfiniteMoney.Value && balance.HasValue && balance.Value < InfiniteMoneyAmount.Value)
+                    GameControls.AddPersonalMoney(InfiniteMoneyAmount.Value - balance.Value);
+                return;
+            }
             if (InfiniteMoney.Value && MoneyBound)
             {
                 var current = Money.Read();

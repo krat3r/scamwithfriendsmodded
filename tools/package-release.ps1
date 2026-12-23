@@ -25,7 +25,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Mod build failed.' }
 New-Item -ItemType Directory -Force -Path $payload, $dist | Out-Null
 $modZip = Join-Path $payload 'mod.zip'
 if (Test-Path $modZip) { Remove-Item $modZip }
-Compress-Archive -Path (Join-Path $modOut 'Hotline.dll'), (Join-Path $modOut 'Hotline.pdb'), (Join-Path $modOut 'ScamPacks') -DestinationPath $modZip
+Compress-Archive -Path (Join-Path $modOut 'Hotline.dll'), (Join-Path $modOut 'Hotline.pdb'), (Join-Path $modOut 'ScamPacks'), (Join-Path $modOut 'Assets') -DestinationPath $modZip
 Set-Content -Path (Join-Path $payload 'version.txt') -Value $version -NoNewline
 
 $bepinexZip = Join-Path $payload 'BepInEx.zip'

@@ -118,7 +118,14 @@ namespace Hotline.Installer
             get
             {
                 var path = Path.Combine(PluginDir, InstalledVersionFile);
-                return File.Exists(path) ? File.ReadAllText(path).Trim() : (ModInstalled ? "unknown" : null);
+                if (!ModInstalled) return null;
+                // Read metadata without loading game code. Manual installs may have no marker.
+                Version assembly = null;
+                try { assembly = System.Reflection.AssemblyName.GetAssemblyName(Path.Combine(PluginDir, "Hotline.dll")).Version; }
+                catch (BadImageFormatException) { }
+                var marker = File.Exists(path) ? File.ReadAllText(path).Trim() : null;
+                if (Version.TryParse(marker, out var recorded) && (assembly == null || recorded >= assembly)) return marker;
+                return assembly?.ToString() ?? marker ?? "unknown";
             }
         }
 
@@ -163,13 +170,19 @@ namespace Hotline.Installer
         public Health CheckHealth()
         {
             var health = new Health();
-            if (!File.Exists(LogPath)) return health;
+            var currentLog = LogPath;
+            // A failed preloader never replaces LogOutput.log. Do not report an old
+            // successful launch when a newer preloader crash exists.
+            foreach (var candidate in Directory.GetFiles(GameDir, "preloader_*.log"))
+                if (!File.Exists(currentLog) || File.GetLastWriteTimeUtc(candidate) > File.GetLastWriteTimeUtc(currentLog))
+                    currentLog = candidate;
+            if (!File.Exists(currentLog)) return health;
             health.LogFound = true;
-            health.LogTime = File.GetLastWriteTime(LogPath);
+            health.LogTime = File.GetLastWriteTime(currentLog);
 
             string[] lines;
             // The game keeps the log open while running, so allow shared access.
-            using (var stream = new FileStream(LogPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            using (var stream = new FileStream(currentLog, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
             using (var reader = new StreamReader(stream))
                 lines = reader.ReadToEnd().Split('\n');
 
@@ -181,10 +194,28 @@ namespace Hotline.Installer
                 if (aboutUs && line.Contains(" loaded")) { health.HotlineLoaded = true; health.HotlineLine = line.Trim(); }
                 bool bad = line.StartsWith("[Error") || line.StartsWith("[Fatal")
                     || line.Contains("Could not load") || line.Contains("Skipping [");
-                if (bad && (aboutUs || line.Contains("Could not load")) && health.Problems.Count < 8) health.Problems.Add(line.Trim());
+                if (bad && (aboutUs || line.Contains("Could not load") || currentLog != LogPath) && health.Problems.Count < 8) health.Problems.Add(line.Trim());
+            }
+            if (health.HotlineLoaded && ModInstalled)
+            {
+                var match = System.Text.RegularExpressions.Regex.Match(health.HotlineLine, @"Hotline\s+(\d+\.\d+\.\d+(?:\.\d+)?)\s+loaded");
+                bool sameVersion = Version.TryParse(InstalledVersion, out var installed)
+                    && match.Success && Version.TryParse(match.Groups[1].Value, out var reported)
+                    && NormalizeVersion(installed) == NormalizeVersion(reported);
+                var marker = Path.Combine(PluginDir, InstalledVersionFile);
+                var installedAt = File.Exists(marker) ? File.GetLastWriteTimeUtc(marker)
+                    : File.GetLastWriteTimeUtc(Path.Combine(PluginDir, "Hotline.dll"));
+                if (!sameVersion || File.GetLastWriteTimeUtc(currentLog) < installedAt)
+                {
+                    health.HotlineLoaded = false;
+                    health.Problems.Add("This log is from an earlier install or a different Hotline version. Start the game to verify the installed version.");
+                }
             }
             return health;
         }
+
+        private static Version NormalizeVersion(Version version) =>
+            new Version(version.Major, version.Minor, Math.Max(0, version.Build), Math.Max(0, version.Revision));
 
         /// <summary>One check on BepInEx's loader setup, for when BepInEx never starts.</summary>
         public sealed class LoaderCheck
@@ -378,6 +409,11 @@ namespace Hotline.Installer
         /// </summary>
         public List<string> Install()
         {
+            // Refuse before changing the loader or removing any existing plugin files.
+            if (ModInstalled && Version.TryParse(InstalledVersion, out var installed)
+                && Version.TryParse(payload.Version, out var incoming)
+                && NormalizeVersion(installed) > NormalizeVersion(incoming))
+                throw new InvalidOperationException($"Hotline {InstalledVersion} is already installed. This installer contains older version {payload.Version}; nothing was changed. Download the latest installer from https://github.com/krat3r/scamwithfriendsmodded/releases.");
             if (!payload.Has(Payload.ModZip)) throw new InvalidOperationException("This installer has no mod files in it. Download the release .exe again.");
             if (!payload.Has(Payload.BepInExZip)) throw new InvalidOperationException("This installer doesn't include BepInEx. Download the release .exe again.");
             if (!File.Exists(Path.Combine(ManagedDir, "mscorlib.dll")))
@@ -435,6 +471,10 @@ namespace Hotline.Installer
 
             log("Adding the full .NET libraries BepInEx needs (the game ships trimmed ones)...");
             new CorlibSeeder().Seed(game, SetupPayload.Embedded(), detail);
+            // Cecil resolves the patched Unity modules through the override folder.
+            // Current game builds reference this facade even though it remains in Managed.
+            var facade = Path.Combine(ManagedDir, "netstandard.dll");
+            if (File.Exists(facade)) File.Copy(facade, Path.Combine(OverrideDir, "netstandard.dll"), overwrite: true);
 
             log("Patching copies of game files to match them (the game's own files aren't touched)...");
             new AwaiterUnstripper().Run(game, AwaiterUnstripper.DefaultAssemblies, null, detail);

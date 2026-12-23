@@ -19,7 +19,7 @@ namespace Hotline
     {
         public const string Guid = "com.krat3r.hotline";
         public const string Name = "Hotline";
-        public const string Version = "0.5.0";
+        public const string Version = "0.8.4";
 
         /// <summary>Subsystems that failed to start, shown on the badge and the Diagnostics page.</summary>
         internal static readonly List<string> StartupErrors = new List<string>();
@@ -58,6 +58,7 @@ namespace Hotline
             Step("Game probe", GameProbe.Scan);
             Step("Scam packs", () => ScamRegistry.Init(Config, Path.GetDirectoryName(Info.Location)));
             Step("Caller settings", () => CallContext.Bind(Config));
+            Step("Workday clock settings", () => TimeControls.Bind(Config));
             Step("Heat and wallet", () =>
             {
                 CryptoBank.Init();
@@ -65,10 +66,17 @@ namespace Hotline
                 DayWatcher.DayChanged += CryptoBank.Instance.OnDay;
                 BustedScreen.Hook(CryptoBank.Instance);
             });
+            Step("Shared wallet", SharedWallet.Init);
             Step("Harmony", () => harmony = new Harmony(Guid));
             if (harmony != null)
             {
+                Step("Game catalog and prompts", () => CurrentGameHooks.Install(harmony));
+                Step("Fictional login codes", () => FictionalDisclosures.Install(harmony));
+                Step("Inbox access and recovery forms", () => { InboxAccess.Install(harmony); RecoveryApps.Install(harmony); });
                 Step("Scam injection", () => ScamInjector.Install(harmony));
+                Step("Scenario prerequisites", () => ChainRules.Install(harmony));
+                Step("Manual crypto transfers", () => ManualTransfers.Install(harmony));
+                Step("Game economy controls", () => GameControls.Install(Config, harmony));
                 Step("Scamazon apps", () => ScamazonHooks.Install(harmony));
                 Step("Call blocker", () => CallBlocker.Install(Config, harmony));
             }
@@ -120,9 +128,12 @@ namespace Hotline
             int now = Environment.TickCount;
             if (unchecked(now - nextTickMs) < 0) return;
             nextTickMs = now + 500;
-            Guard(DayWatcher.Poll);
+            if (!SharedWallet.IsGuest) Guard(DayWatcher.Poll);
             Guard(CryptoPayouts.Poll);
             Guard(GameCheats.Tick);
+            Guard(GameControls.Tick);
+            Guard(TimeControls.Tick);
+            Guard(SharedWallet.Tick);
         }
 
         // Badge display stays on IMGUI: it renders fine (players see it) and only needs to be drawn,

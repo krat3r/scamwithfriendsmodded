@@ -21,6 +21,8 @@ namespace Hotline
         public string callerPersona;
         /// <summary>If set, the reward is paid in this crypto coin's ticker instead of game money.</summary>
         public string payoutCoin;
+        /// <summary>Game-generated fictional disclosure token, expanded by the game's sentinel system.</summary>
+        public string disclosureSentinel;
         /// <summary>
         /// Chain requirement for crypto scams: at least one of these scams must be completed
         /// earlier in the same call, or the crypto payout is withheld (e.g. inbox access first).

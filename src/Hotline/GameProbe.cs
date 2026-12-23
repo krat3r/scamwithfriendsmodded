@@ -15,7 +15,7 @@ namespace Hotline
         private static readonly string[] KnownTypes =
         {
             "ConversationScamSession",
-            "ConversationScamAiDetector",
+            "CallerDialogueSession",
             "ConversationScamDefinition",
             "ConversationScamObjective",
             "CallerIdentityLibrary",

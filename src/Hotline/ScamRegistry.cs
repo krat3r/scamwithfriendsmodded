@@ -13,6 +13,7 @@ namespace Hotline
         public static readonly List<ScamPack> Packs = new List<ScamPack>();
         private static readonly Dictionary<string, ConfigEntry<bool>> enabled = new Dictionary<string, ConfigEntry<bool>>();
         private static ConfigFile config;
+        public static int Revision { get; private set; }
 
         public static string BundledFolder;
         public static string UserFolder => Path.Combine(Paths.ConfigPath, "Hotline", "ScamPacks");
@@ -33,8 +34,12 @@ namespace Hotline
             foreach (var pack in Packs)
             {
                 if (!enabled.ContainsKey(pack.id))
+                {
                     enabled[pack.id] = config.Bind("Scams", pack.id, true, $"Enable the '{pack.title}' scam.");
+                    enabled[pack.id].SettingChanged += (_, __) => Revision++;
+                }
             }
+            Revision++;
             Mod.Log.LogInfo($"Loaded {Packs.Count} scam pack(s): {string.Join(", ", Packs.ConvertAll(p => p.id))}");
         }
 
@@ -66,6 +71,8 @@ namespace Hotline
             Native.Set(definition, "id", pack.id);
             Native.Set(definition, "appId", pack.AppId);
             Native.Set(definition, "productId", pack.ProductId);
+            Native.Set(definition, "sentinel", pack.disclosureSentinel);
+            Native.Set(definition, "submissionRequiresObjectives", pack.disclosureSentinel != FictionalDisclosures.GlimmailCode && pack.disclosureSentinel != FictionalDisclosures.ZoinbaseCode);
             int reward = string.IsNullOrEmpty(pack.payoutCoin) ? (int)Math.Round(pack.reward * rewardMultiplier) : 0;
             Native.Set(definition, "reward", reward);
             // Not every build has display fields; set them if present.
@@ -82,7 +89,7 @@ namespace Hotline
                 Native.Set(objective, "final", source.final);
                 Native.Set(objective, "optional", source.optional);
                 Native.Set(objective, "requiresSubmission", !string.IsNullOrEmpty(source.requiredSentinel));
-                Native.Set(objective, "requiredSentinel", source.requiredSentinel);
+                Native.Set(objective, "requiredSentinel", source.requiredSentinel ?? (source.final ? pack.disclosureSentinel : null));
                 Native.Set(objective, "prerequisites", source.prerequisites ?? new string[0]);
                 objectives.Add(objective);
             }

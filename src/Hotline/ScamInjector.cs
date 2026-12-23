@@ -1,7 +1,9 @@
+using Hotline.Economy;
 using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Linq;
 using HarmonyLib;
 
 namespace Hotline
@@ -38,9 +40,16 @@ namespace Hotline
                     Patch(harmony, ctor, prefix: nameof(SessionPrefix), postfix: nameof(SessionPostfix));
             }
 
-            var prompt = AccessTools.Method(GameProbe.Get("CallerIdentityLibrary"), "BuildCallerSystemPrompt");
+            var dialogue = AccessTools.TypeByName("CallerDialogueSession");
+            var prompt = dialogue?.GetMethods(BindingFlags.Public | BindingFlags.Static)
+                .Where(m => m.Name == "BuildPrompt" && m.ReturnType == typeof(string))
+                .OrderByDescending(m => m.GetParameters().Length).FirstOrDefault();
+            if (prompt == null) prompt = AccessTools.Method(GameProbe.Get("CallerIdentityLibrary"), "BuildCallerSystemPrompt");
             if (prompt != null) Patch(harmony, prompt, postfix: nameof(CallerPromptPostfix));
             else Mod.Log.LogWarning("Caller personas disabled: CallerIdentityLibrary.BuildCallerSystemPrompt not found.");
+            var victim = AccessTools.TypeByName("VictimCall");
+            var start = victim == null ? null : AccessTools.Method(victim, "ServerPrepareCall");
+            if (start != null) Patch(harmony, start, prefix: nameof(NewCallPrefix));
         }
 
         private static void Patch(Harmony harmony, MethodBase target, string prefix = null, string postfix = null)
@@ -71,8 +80,9 @@ namespace Hotline
             foreach (var definition in catalog)
             {
                 var id = Native.GetString(definition, "id");
-                if (id != null) ids.Add(id);
                 bool ours = id != null && ScamRegistry.FindById(id) != null;
+                if (ours) { changed = true; continue; }
+                if (id != null) ids.Add(id);
                 if (!ours && CallContext.ShouldScaleStock && tier.RewardMultiplier != 1.0)
                 {
                     merged.Add(ScaledCopy(definition, tier.RewardMultiplier));
@@ -108,6 +118,8 @@ namespace Hotline
 
         private static void SessionPostfix(object __instance) => CryptoPayouts.Track(__instance, CallContext.Current);
 
+        private static void NewCallPrefix() => CallContext.BeginCall();
+
         /// <summary>A per-call copy of a stock scam with its rewards scaled; the shared original is untouched.</summary>
         private static object ScaledCopy(object definition, double multiplier)
         {
@@ -130,7 +142,17 @@ namespace Hotline
             if (string.IsNullOrEmpty(__result)) return;
             var lines = new List<string> { CallContext.EnsureTier().PersonaHint };
             foreach (var pack in ScamRegistry.Active())
-                if (CallContext.Uses(pack) && !string.IsNullOrWhiteSpace(pack.callerPersona)) lines.Add(pack.callerPersona.Trim());
+                if (CallContext.Uses(pack) && !string.IsNullOrWhiteSpace(pack.callerPersona))
+                {
+                    lines.Add(pack.callerPersona.Trim());
+                    lines.Add(FictionalDisclosures.PromptRule(pack));
+                }
+            var zoinbase = ScamRegistry.FindById("zoinbase-vault");
+            if (zoinbase != null && CallContext.Uses(zoinbase))
+                lines.Add("Your Glimmail inbox contains fictional Zoinbase receipts and an account statement, never your recovery code. Your current Zoinbase balance is exactly "
+                    + Format.Money(CallContext.CryptoValue(zoinbase)) + ". Your assets are " + string.Join(", ", CallContext.CryptoShares.Keys) + ". The total is spread between those coins. Use those assets and that total when asked; do not invent other coins or amounts. You can read your numeric recovery code from an offline card if convinced. The player must first gain Glimmail access before a Zoinbase transfer is available.");
+            else
+                lines.Add("You have no Zoinbase account or crypto holdings. Your Glimmail inbox contains no Zoinbase or crypto information; do not invent accounts or balances when asked.");
             __result += "\n" + string.Join("\n", lines);
         }
     }

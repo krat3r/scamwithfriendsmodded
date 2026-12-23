@@ -23,7 +23,7 @@ dotnet build "$ROOT/src/Hotline" -c Release -p:DeployToGame=false -nologo -v qui
 
 mkdir -p "$PAYLOAD" "$DIST"
 rm -f "$PAYLOAD/mod.zip"
-(cd "$MOD_OUT" && zip -qr "$PAYLOAD/mod.zip" Hotline.dll Hotline.pdb ScamPacks)
+(cd "$MOD_OUT" && zip -qr "$PAYLOAD/mod.zip" Hotline.dll Hotline.pdb ScamPacks Assets)
 echo "$VERSION" > "$PAYLOAD/version.txt"
 
 if [ ! -f "$PAYLOAD/BepInEx.zip" ] || ! echo "$BEPINEX_SHA256  $PAYLOAD/BepInEx.zip" | sha256sum -c --quiet 2>/dev/null; then

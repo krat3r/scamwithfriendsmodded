@@ -75,13 +75,31 @@ internal static class InstallerTests
         {
             "[Message:   BepInEx] BepInEx 5.4.23.5 - Scam With Your Friends",
             "[Info   :   BepInEx] Chainloader started",
-            "[Info   :   BepInEx] Loading [Hotline 0.4.0]",
+            "[Info   :   BepInEx] Loading [Hotline 9.9.9]",
             "[Error  :   Hotline] Scam packs failed to start: boom",
-            "[Info   :   Hotline] Hotline 0.4.0 loaded with 1 problem(s): Scam packs: boom",
+            "[Info   :   Hotline] Hotline 9.9.9 loaded with 1 problem(s): Scam packs: boom",
         });
         var health = setup.CheckHealth();
         check(health.BepInExRan && health.HotlineLoaded && health.Problems.Count == 1 && health.Problems[0].Contains("boom"),
             "health check reads BepInEx's log: ran, loaded, and the error line");
+        File.WriteAllText(setup.LogPath, "[Info : Hotline] Hotline 0.5.0 loaded");
+        check(!setup.CheckHealth().HotlineLoaded,
+            "health check does not claim a different installed version loaded");
+        File.WriteAllText(setup.LogPath, "[Info : Hotline] Hotline 9.9.9 loaded");
+        File.SetLastWriteTimeUtc(setup.LogPath, DateTime.UtcNow.AddMinutes(-2));
+        check(!setup.CheckHealth().HotlineLoaded,
+            "health check requires a new launch after reinstalling even the same version");
+
+        var pluginBytes = File.ReadAllBytes(Path.Combine(setup.PluginDir, "Hotline.dll"));
+        var loaderBytes = File.ReadAllBytes(Path.Combine(game, "winhttp.dll"));
+        var olderPayload = MakePayload(temp, "olderPayload", "0.5.0", ("Hotline.dll", "older mod"));
+        bool refused = false;
+        try { new Setup(game, Payload.FromFolder(olderPayload), null).Install(); }
+        catch (InvalidOperationException e) { refused = e.Message.Contains("nothing was changed"); }
+        check(refused && setup.InstalledVersion == "9.9.9"
+            && pluginBytes.SequenceEqual(File.ReadAllBytes(Path.Combine(setup.PluginDir, "Hotline.dll")))
+            && loaderBytes.SequenceEqual(File.ReadAllBytes(Path.Combine(game, "winhttp.dll"))),
+            "downgrade is rejected before changing the plugin or loader");
         File.WriteAllLines(setup.LogPath, new[]
         {
             "[Info   :   BepInEx] Chainloader started",
@@ -89,6 +107,14 @@ internal static class InstallerTests
         });
         health = setup.CheckHealth();
         check(health.BepInExRan && !health.HotlineLoaded && health.Problems.Count == 1, "health check flags a plugin that failed to load");
+        File.WriteAllText(setup.LogPath, "[Info : Hotline] Hotline 0.5.0 loaded");
+        File.SetLastWriteTimeUtc(setup.LogPath, DateTime.UtcNow.AddMinutes(-2));
+        var crashLog = Path.Combine(game, "preloader_test.log");
+        File.WriteAllText(crashLog, "[Message: BepInEx] BepInEx 5.4.23.5\n[Fatal : BepInEx] Could not run preloader!");
+        health = setup.CheckHealth();
+        check(health.BepInExRan && !health.HotlineLoaded && health.Problems.Count == 1,
+            "a newer preloader crash overrides an older successful mod log");
+        File.Delete(crashLog);
 
         setup.Install();
         setup.UninstallEverything();
@@ -101,11 +127,15 @@ internal static class InstallerTests
     private static void TestCorlibSetup(Action<bool, string> check, string temp)
     {
         var game = MakeGame(temp, "GameCorlib");
+        var facade = Path.Combine(game, GameLocator.DataFolderName, "Managed", "netstandard.dll");
+        File.Copy(typeof(object).Assembly.Location, facade);
         var payload = MakePayload(temp, "payloadCorlib", "1.0.0", ("Hotline.dll", "mod"));
         var setup = new Setup(game, Payload.FromFolder(payload), null);
         setup.Install();
 
         var seeded = ScamWYF.Setup.SetupPayload.CorlibAssemblyNames.All(n => File.Exists(Path.Combine(setup.OverrideDir, n)));
+        check(File.ReadAllBytes(facade).SequenceEqual(File.ReadAllBytes(Path.Combine(setup.OverrideDir, "netstandard.dll"))),
+            "installer preserves the game's netstandard facade in the loader override");
         var ini = File.ReadAllText(Path.Combine(game, "doorstop_config.ini"));
         check(seeded && ini.Contains("dll_search_path_override=unstripped_corlib") && File.Exists(setup.SetupLogPath),
             "install seeds the 8 full .NET libraries and points the loader at them (details in hotline-setup.log)");

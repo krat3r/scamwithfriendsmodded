@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using HarmonyLib;
+using Hotline.UI;
 
 namespace Hotline
 {
@@ -31,6 +32,7 @@ namespace Hotline
                 Patch(harmony, AccessTools.Method(GameProbe.Get("KolkataOsApplicationStoreCatalog"), "SetManifest", new[] { manifestType }), nameof(ManifestPrefix));
             }
             Patch(harmony, AccessTools.Method(GameProbe.Get("KolkataOsController"), "BuildDesktop"), nameof(DesktopPrefix));
+            WalletApp.Install(harmony);
         }
 
         private static void Patch(Harmony harmony, System.Reflection.MethodBase target, string prefix)
@@ -76,12 +78,16 @@ namespace Hotline
                     var product = template != null ? Native.Clone(template) : Native.New(products.GetType().GetElementType());
                     Native.Set(product, "id", pack.ProductId);
                     Native.Set(product, "appId", pack.AppId);
+                    Native.Set(product, "scamId", pack.id);
                     Native.Set(product, "title", pack.title);
                     Native.Set(product, "description", pack.description);
                     Native.Set(product, "price", pack.shop.price);
                     Native.Set(product, "unlockDay", pack.shop.unlockDay);
                     Native.Set(product, "iconText", IconText(pack));
                     Native.Set(product, "accentColor", pack.shop.accentColor);
+                    if (pack.requiresAnyOf != null && pack.requiresAnyOf.Length > 0)
+                        Native.Set(product, "prerequisiteProductId", "scam-" + pack.requiresAnyOf[0]);
+                    AppBranding.Apply(product, pack.id);
                     items.Add(product);
                     added++;
                 }
@@ -122,6 +128,22 @@ namespace Hotline
                     Native.Set(app, "title", pack.title);
                     Native.Set(app, "iconText", IconText(pack));
                     Native.Set(app, "accentColor", pack.shop.accentColor);
+                    AppBranding.Apply(app, pack.id);
+                    if (pack.id == "glimmail-login" || pack.id == "zoinbase-vault")
+                    {
+                        Native.Set(app,"windowWidth",pack.id=="glimmail-login"?960f:760f);
+                        Native.Set(app,"windowHeight",640f);
+                        Native.Set(app,"minWindowWidth",480f);
+                        Native.Set(app,"minWindowHeight",420f);
+                    }
+                    var content = Native.Clone(Native.Get(template, "content"));
+                    if (content != null)
+                    {
+                        Native.Set(content, "title", pack.title);
+                        Native.Set(content, "binding", null);
+                        Native.Set(content, "fields", null);
+                        Native.Set(app, "content", content);
+                    }
                     // The access block decides which product unlocks the app; give it its own copy.
                     var access = Native.Clone(Native.Get(template, "access"));
                     if (access != null)
@@ -132,6 +154,7 @@ namespace Hotline
                     }
                     apps.Add(app);
                 }
+                if (!ids.Contains(WalletApp.AppId)) apps.Add(WalletApp.Definition(template));
             }
             catch (Exception e)
             {

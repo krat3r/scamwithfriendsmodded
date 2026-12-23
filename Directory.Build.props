@@ -15,9 +15,9 @@
     <GameDir Condition="'$(GameDir)' == '' And '$(OS)' != 'Windows_NT'">$(HOME)/.steam/steam/steamapps/common/Scam With Your Friends</GameDir>
     <GameDir>$([MSBuild]::EnsureTrailingSlash('$(GameDir)'))</GameDir>
 
-    <GameManagedDir>$(GameDir)Scam With Your Friends_Data/Managed/</GameManagedDir>
-    <BepInExCoreDir>$(GameDir)BepInEx/core/</BepInExCoreDir>
-    <BepInExPluginsDir>$(GameDir)BepInEx/plugins/</BepInExPluginsDir>
+    <GameManagedDir>$([MSBuild]::EnsureTrailingSlash('$(GameDir)'))Scam With Your Friends_Data/Managed/</GameManagedDir>
+    <BepInExCoreDir>$([MSBuild]::EnsureTrailingSlash('$(GameDir)'))BepInEx/core/</BepInExCoreDir>
+    <BepInExPluginsDir>$([MSBuild]::EnsureTrailingSlash('$(GameDir)'))BepInEx/plugins/</BepInExPluginsDir>
 
     <!-- Copy the built mod into BepInEx/plugins after every build. Disable with -p:DeployToGame=false -->
     <DeployToGame Condition="'$(DeployToGame)' == ''">true</DeployToGame>

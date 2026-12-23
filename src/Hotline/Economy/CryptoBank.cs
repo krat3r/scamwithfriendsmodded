@@ -16,7 +16,9 @@ namespace Hotline.Economy
         public readonly CryptoMarket Market;
         public readonly Wallet Wallet = new Wallet();
         public readonly Heat Heat = new Heat();
+        public readonly System.Collections.Generic.Dictionary<string, string> Addresses = new System.Collections.Generic.Dictionary<string, string>();
         public string LastRaidMessage;
+        public int Revision { get; private set; }
 
         private readonly string savePath;
         private readonly Random rng = new Random();
@@ -29,6 +31,7 @@ namespace Hotline.Economy
         {
             Market = new CryptoMarket(seed);
             this.savePath = savePath;
+            foreach (var coin in Coin.All) Addresses[coin.Ticker] = "HL-" + coin.Ticker + "-" + System.Guid.NewGuid().ToString("N").Substring(0, 16);
             Market.Changed += Raise;
             Wallet.Changed += Raise;
             Heat.Changed += Raise;
@@ -43,9 +46,11 @@ namespace Hotline.Economy
             string path = Path.Combine(dir, "crypto-state.json");
             Instance = new CryptoBank(seed == 0 ? Environment.TickCount : seed, path);
             Instance.Load();
+            Instance.Save();
         }
 
-        private void Raise() => Changed?.Invoke();
+        private void Raise() { Revision++; Changed?.Invoke(); }
+        internal void NotifyChanged() => Raise();
 
         /// <summary>Advances market and heat to a new day. Safe to call repeatedly with the same day.</summary>
         public void OnDay(int day)
@@ -74,6 +79,7 @@ namespace Hotline.Economy
             public System.Collections.Generic.Dictionary<string, double> Holdings;
             public double Heat;
             public bool Warned;
+            public System.Collections.Generic.Dictionary<string, string> Addresses;
         }
 
         public void Save()
@@ -87,6 +93,7 @@ namespace Hotline.Economy
                     Holdings = Wallet.Holdings,
                     Heat = Heat.Value,
                     Warned = Heat.Warned,
+                    Addresses = Addresses,
                 };
                 File.WriteAllText(savePath, JsonConvert.SerializeObject(data, Formatting.Indented));
             }
@@ -107,6 +114,8 @@ namespace Hotline.Economy
                 if (data.Holdings != null) foreach (var pair in data.Holdings) Wallet.Holdings[pair.Key] = pair.Value;
                 Heat.Value = data.Heat;
                 Heat.Warned = data.Warned;
+                if (data.Addresses != null) foreach (var coin in Coin.All)
+                    if (data.Addresses.TryGetValue(coin.Ticker, out string address) && !string.IsNullOrEmpty(address) && address.StartsWith("HL-" + coin.Ticker + "-", StringComparison.Ordinal)) Addresses[coin.Ticker] = address;
             }
             catch (Exception e) { Plugin_Log("Crypto: could not load state: " + e.Message); }
         }

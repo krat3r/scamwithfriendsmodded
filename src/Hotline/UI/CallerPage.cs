@@ -26,7 +26,10 @@ namespace Hotline.UI
                 W.FieldRow(box, "Wealth", tier.Label);
                 W.FieldRow(box, "Estimated net worth", "~" + Format.Money(Round(CallContext.NetWorthEstimate)));
                 W.FieldRow(box, "Wariness", tier.Wariness);
-                W.FieldRow(box, "Rewards", "x" + tier.RewardMultiplier);
+                W.FieldRow(box, "Cash rewards", "x" + tier.RewardMultiplier);
+                var cryptoPack = ScamRegistry.FindById("zoinbase-vault");
+                if (cryptoPack != null && CallContext.Uses(cryptoPack))
+                    W.FieldRow(box, "Crypto portfolio", Format.Money(CallContext.CryptoValue(cryptoPack)));
                 W.Label(box, "Uses:");
                 bool any = false;
                 foreach (var pack in ScamRegistry.Active())
@@ -47,6 +50,20 @@ namespace Hotline.UI
                 ModMenu.Refresh();
             });
             W.Note(page, "Richer targets pay more but are harder to convince, and crypto scams on them add more heat.");
+            W.Space(page);
+            W.Heading(page, "Crypto caller controls");
+            bool host = Cheats.GameControls.CanManage;
+            W.Toggle(page, " Always give future callers crypto emails", CallContext.AlwaysCryptoCallers?.Value == true,
+                value => { CallContext.AlwaysCryptoCallers.Value = value; ModMenu.Refresh(); }).SetEnabled(host && CallContext.CanRigCrypto);
+            W.Button(page, CallContext.CryptoCallerQueued ? "Crypto caller queued" : "Rig next caller with crypto emails", () =>
+            {
+                CallContext.QueueCryptoCaller();
+                ModMenu.Refresh();
+            }).SetEnabled(host && CallContext.CanRigCrypto && !CallContext.CryptoCallerQueued);
+            if (CallContext.CryptoCallerQueued)
+                W.Button(page, "Cancel queued crypto caller", () => { CallContext.CancelQueuedCryptoCaller(); ModMenu.Refresh(); }).SetEnabled(host);
+            W.Note(page, "Applies when a new caller is prepared. Glimmail verification and Zoinbase objectives are still required. With these controls off, crypto callers remain uncommon.");
+            if (!CallContext.CanRigCrypto) W.Note(page, "Enable both Glimmail and Zoinbase on the Scams page first.");
         }
 
         // Estimates read better rounded to two significant figures.

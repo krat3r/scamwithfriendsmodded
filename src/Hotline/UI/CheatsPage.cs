@@ -14,10 +14,16 @@ namespace Hotline.UI
         private static List<MethodInfo> callMethods;
         private static string moneyInput = "100000";
         private static string levelInput = "50";
+        private static bool advanced;
 
         public static void Build(VisualElement page)
         {
             W.Note(page, "Cheats only change the host's game in multiplayer. Use them in solo or private lobbies.");
+            GameControls.Build(page);
+            TimeControls.Build(page);
+            W.Button(page, advanced ? "Hide advanced value finder" : "Advanced value finder", () => { advanced = !advanced; ModMenu.Refresh(); });
+            if (!advanced) return;
+            W.Note(page, "Advanced pins can refer to display values. Use the economy controls above for actual money and XP.");
 
             BuildPinned(page, "Money", GameCheats.Money, moneyInput, v => moneyInput = v);
             if (GameCheats.Money != null)
