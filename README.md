@@ -2,6 +2,7 @@
 
 <h1 align="center">Hotline</h1>
 <p align="center"><i>Crime doesn't pay.</i></p>
+<p align="center"<i>Codex made most of this, not claude.</i></p>
 
 A mod for [Scam With Your Friends](https://store.steampowered.com/app/4954910/Scam_With_Your_Friends/) (Steam, Early Access): new scam types, wealthy and broke callers, heat that catches up with you, and an in-game F8 menu.
 
